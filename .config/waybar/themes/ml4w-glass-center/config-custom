@@ -5,6 +5,27 @@
         "timezone": "",
         "tooltip": false
     },
+    "modules-right": [
+        "custom/updates",
+        "pulseaudio",
+        "bluetooth",
+        "network",
+        "custom/battery",
+        "group/hardware",
+        "group/tools",
+        "tray",
+        "custom/notification",
+        "custom/exit",
+        "custom/ml4w-welcome"
+    ],
+    "custom/battery": {
+        "exec": "~/.local/bin/battery-limit waybar",
+        "return-type": "json",
+        "interval": 2,
+        "signal": 8,
+        "on-click": "~/.local/bin/battery-limit toggle",
+        "tooltip": true
+    },
     "include": [
         "~/.config/waybar/themes/ml4w-glass-center/config"
     ]

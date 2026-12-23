@@ -1,0 +1,14 @@
+--- upstream
++++ personal
+@@ -21,6 +21,9 @@
+     function rebuildNavButtons(): void {
+         let a = []
+-        for (let i = 0; i < rep.count; i++)
+-            a.push(rep.itemAt(i))
++        for (let i = 0; i < rep.count; i++) {
++            const button = rep.itemAt(i)
++            if (button)
++                a.push(button)
++        }
+         wsRoot.navButtons = a
+     }

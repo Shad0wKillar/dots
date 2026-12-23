@@ -1,0 +1,12 @@
+[Unit]
+Description=Set group-writable permissions on Dell BAT0 charge threshold sysfs controls
+After=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/chgrp -f wheel /sys/class/power_supply/BAT0/charge_types /sys/class/power_supply/BAT0/charge_control_start_threshold /sys/class/power_supply/BAT0/charge_control_end_threshold
+ExecStart=/usr/bin/chmod -f 0664 /sys/class/power_supply/BAT0/charge_types /sys/class/power_supply/BAT0/charge_control_start_threshold /sys/class/power_supply/BAT0/charge_control_end_threshold
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

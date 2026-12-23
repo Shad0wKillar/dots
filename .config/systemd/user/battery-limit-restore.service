@@ -1,0 +1,10 @@
+[Unit]
+Description=Restore saved battery charge limit state (50%-80% or continuous)
+After=default.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/battery-limit restore
+
+[Install]
+WantedBy=default.target

@@ -20,16 +20,22 @@
 # ML4W
 .config/ml4w-dotfiles-installer/com.ml4w.dotfiles/blacklist
 .config/ml4w-statusbar/statusbar.json
+.config/ml4w-statusbar/config.json
+.config/ml4w-dock/config.json
 .config/ml4w/scripts/ml4w-autostart
 .config/ml4w/scripts/ml4w-start-wallpaper-daemon
 .config/ml4w/scripts/ml4w-wallpaper
 .config/ml4w/settings/dock.json
 .config/ml4w/settings/hide-fastfetch
 .config/ml4w/settings/statusbar
+.config/ml4w/settings/launcher
 .config/ml4w/settings/wallpaper-folder
 .config/ml4w/settings/wallpaper-transition-effect
 .config/ml4w/settings/waybar_appmenu.sh
 .config/ml4w/settings/waybar_window.sh
+
+# Quickshell workspace navigation on multiple displays
+.config/quickshell/StatusbarApp/WorkspacesModule.qml
 
 # Waybar
 .config/waybar/modules.json
@@ -46,11 +52,15 @@
 .config/nvim/lua/plugins/options.lua
 
 # User services
+.config/systemd/user/battery-limit-restore.service
 .config/systemd/user/ksecretd.service
 .config/systemd/user/kwallet-pam-unlock.service
 .config/systemd/user/ml4w-awww.service
 .config/systemd/user/ml4w-wallpaper-restore.service
 .config/systemd/user/temporary-keep-awake.service
+
+# Local scripts
+.local/bin/battery-limit
 
 # Desktop and applications
 .config/fontconfig/conf.d/55-readable-fallbacks.conf

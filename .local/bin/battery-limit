@@ -1,0 +1,277 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BAT_DIR="/sys/class/power_supply/BAT0"
+AC_FILE="/sys/class/power_supply/AC/online"
+CHARGE_TYPES="$BAT_DIR/charge_types"
+START_FILE="$BAT_DIR/charge_control_start_threshold"
+END_FILE="$BAT_DIR/charge_control_end_threshold"
+
+START_THRESHOLD=50
+END_THRESHOLD=80
+OFF_MODE="Standard"
+WAYBAR_SIGNAL=8
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/battery-limit"
+STATE_FILE="$STATE_DIR/state"
+
+notify() {
+    local title="$1"
+    local body="$2"
+    local icon="${3:-battery}"
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send \
+            -a "Battery Limit" \
+            -i "$icon" \
+            -h "string:x-canonical-private-synchronous:battery-limit" \
+            "$title" "$body" >/dev/null 2>&1 || true
+    fi
+}
+
+refresh_waybar() {
+    pkill "-RTMIN+${WAYBAR_SIGNAL}" waybar >/dev/null 2>&1 || true
+}
+
+get_active_mode() {
+    grep -oP '\[\K[^\]]+' "$CHARGE_TYPES" 2>/dev/null || echo "Unknown"
+}
+
+get_saved_state() {
+    if [[ -r "$STATE_FILE" ]]; then
+        local val
+        val="$(tr -d '[:space:]' < "$STATE_FILE")"
+        if [[ "$val" == "on" || "$val" == "off" ]]; then
+            echo "$val"
+            return 0
+        fi
+    fi
+    echo "on"
+}
+
+save_state() {
+    mkdir -p "$STATE_DIR"
+    printf '%s\n' "$1" > "$STATE_FILE"
+}
+
+check_writable() {
+    local wait_secs="${1:-0}"
+    local i=0
+    while (( i <= wait_secs )); do
+        if [[ -w "$CHARGE_TYPES" && -w "$START_FILE" && -w "$END_FILE" ]]; then
+            return 0
+        fi
+        if (( i == wait_secs )); then
+            break
+        fi
+        sleep 1
+        ((i++)) || true
+    done
+    local msg="Cannot write to $BAT_DIR/charge_* (check udev/permissions)."
+    echo "Error: $msg" >&2
+    notify "Battery Limit Error" "$msg" "dialog-error"
+    return 1
+}
+
+is_limit_active() {
+    local mode end_val start_val
+    mode="$(get_active_mode)"
+    start_val="$(cat "$START_FILE" 2>/dev/null || echo 0)"
+    end_val="$(cat "$END_FILE" 2>/dev/null || echo 0)"
+    [[ "$mode" == "Custom" && "$start_val" == "$START_THRESHOLD" && "$end_val" == "$END_THRESHOLD" ]]
+}
+
+apply_on() {
+    local quiet="${1:-0}"
+    check_writable "${2:-0}"
+    # Write Custom mode and thresholds (start first so start <= end - 5 always holds)
+    printf '%s\n' "Custom" > "$CHARGE_TYPES"
+    printf '%s\n' "$START_THRESHOLD" > "$START_FILE"
+    printf '%s\n' "$END_THRESHOLD" > "$END_FILE"
+    save_state "on"
+    refresh_waybar
+
+    if [[ "$quiet" != "1" ]]; then
+        local cap
+        cap="$(cat "$BAT_DIR/capacity" 2>/dev/null || echo "?")"
+        echo "Battery charge limit ON (${START_THRESHOLD}%-${END_THRESHOLD}%) | Battery: ${cap}%"
+        notify "Battery Limit: ON (${START_THRESHOLD}%–${END_THRESHOLD}%)" "Battery at ${cap}% · Stops above ${END_THRESHOLD}%, resumes below ${START_THRESHOLD}%" "battery-good"
+    fi
+}
+
+apply_off() {
+    local quiet="${1:-0}"
+    check_writable "${2:-0}"
+    printf '%s\n' "$OFF_MODE" > "$CHARGE_TYPES"
+    save_state "off"
+    refresh_waybar
+
+    if [[ "$quiet" != "1" ]]; then
+        local cap
+        cap="$(cat "$BAT_DIR/capacity" 2>/dev/null || echo "?")"
+        echo "Battery charge limit OFF (Continuous 100%: ${OFF_MODE}) | Battery: ${cap}%"
+        notify "Battery Limit: OFF (Continuous 100%)" "Battery at ${cap}% · Continuous charging enabled (${OFF_MODE})" "battery-full-charging"
+    fi
+}
+
+cmd_toggle() {
+    if is_limit_active; then
+        apply_off 0
+    else
+        apply_on 0
+    fi
+}
+
+cmd_restore() {
+    local saved
+    saved="$(get_saved_state)"
+    if [[ "$saved" == "on" ]]; then
+        apply_on 1 5
+    else
+        apply_off 1 5
+    fi
+}
+
+cmd_waybar() {
+    local cap status ac mode cur volt watts rate_str=""
+    cap="$(cat "$BAT_DIR/capacity" 2>/dev/null || echo 0)"
+    status="$(cat "$BAT_DIR/status" 2>/dev/null || echo "Unknown")"
+    ac="$(cat "$AC_FILE" 2>/dev/null || echo 0)"
+    mode="$(get_active_mode)"
+    cur="$(cat "$BAT_DIR/current_now" 2>/dev/null || echo 0)"
+    volt="$(cat "$BAT_DIR/voltage_now" 2>/dev/null || echo 0)"
+
+    if [[ "$cur" =~ ^[0-9]+$ && "$volt" =~ ^[0-9]+$ && "$cur" -gt 10000 ]]; then
+        watts="$(awk -v c="$cur" -v v="$volt" 'BEGIN { printf "%.1f", (c * v) / 1e12 }')"
+        rate_str=" · ${watts} W"
+    fi
+
+    local text tooltip class icon
+    if [[ "$ac" == "1" ]]; then
+        if is_limit_active; then
+            if [[ "$status" != "Charging" || "$cap" -ge "$END_THRESHOLD" ]]; then
+                text="  ${cap}% (Limit)"
+                tooltip="Plugged in — Not charging (Charge limit active: ${START_THRESHOLD}%–${END_THRESHOLD}%)
+Battery: ${cap}% · Running on AC power
+Click or press Super+Alt+C for continuous 100% charging"
+                class="plugged limited"
+            else
+                text="  ${cap}% (Limit)"
+                tooltip="Charging up to ${END_THRESHOLD}% (Charge limit active: ${START_THRESHOLD}%–${END_THRESHOLD}%)
+Battery: ${cap}%${rate_str}
+Click or press Super+Alt+C for continuous 100% charging"
+                class="charging limited"
+            fi
+        else
+            if [[ "$status" == "Full" || ( "$status" == "Not charging" && "$cap" -ge 99 ) ]]; then
+                text="  ${cap}%"
+                tooltip="Plugged in — Full (Charge limit OFF)
+Battery: ${cap}%
+Click or press Super+Alt+C to enable ${START_THRESHOLD}%–${END_THRESHOLD}% limit"
+                class="full"
+            else
+                text="  ${cap}%"
+                tooltip="Charging to 100% (Charge limit OFF · ${mode})
+Battery: ${cap}%${rate_str}
+Click or press Super+Alt+C to enable ${START_THRESHOLD}%–${END_THRESHOLD}% limit"
+                class="charging"
+            fi
+        fi
+    else
+        if (( cap >= 85 )); then
+            icon=" "
+        elif (( cap >= 60 )); then
+            icon=" "
+        elif (( cap >= 35 )); then
+            icon=" "
+        elif (( cap >= 15 )); then
+            icon=" "
+        else
+            icon=" "
+        fi
+
+        local limit_note="OFF (Continuous 100%)"
+        if is_limit_active; then
+            limit_note="ON (${START_THRESHOLD}%–${END_THRESHOLD}%)"
+        fi
+
+        text="${icon} ${cap}%"
+        tooltip="Discharging · Battery: ${cap}%${rate_str}
+Charge limit when plugged in: ${limit_note}
+Click or press Super+Alt+C to toggle"
+
+        if (( cap <= 15 )); then
+            class="critical"
+        elif (( cap <= 30 )); then
+            class="warning"
+        else
+            class="discharging"
+        fi
+    fi
+
+    jq -nc --arg text "$text" --arg tooltip "$tooltip" --arg class "$class" \
+        '{text: $text, tooltip: $tooltip, class: $class}'
+}
+
+cmd_status() {
+    local saved mode start_val end_val cap status ac
+    saved="$(get_saved_state)"
+    mode="$(get_active_mode)"
+    start_val="$(cat "$START_FILE" 2>/dev/null || echo "?")"
+    end_val="$(cat "$END_FILE" 2>/dev/null || echo "?")"
+    cap="$(cat "$BAT_DIR/capacity" 2>/dev/null || echo "?")"
+    status="$(cat "$BAT_DIR/status" 2>/dev/null || echo "?")"
+    ac="$(cat "$AC_FILE" 2>/dev/null || echo "?")"
+    local ac_text="Unplugged"
+    [[ "$ac" == "1" ]] && ac_text="Plugged in"
+
+    local active="OFF"
+    if is_limit_active; then
+        active="ON (${START_THRESHOLD}%-${END_THRESHOLD}%)"
+    fi
+
+    echo "Limit Active : $active"
+    echo "Saved State  : $saved ($STATE_FILE)"
+    echo "Charge Mode  : $mode"
+    echo "Thresholds   : start=${start_val}% / stop=${end_val}%"
+    echo "Battery      : ${cap}% (${status}, AC: ${ac_text})"
+}
+
+usage() {
+    cat <<EOF
+Usage: $(basename "$0") <on|off|toggle|restore|status|waybar>
+  on       Enable ${START_THRESHOLD}%-${END_THRESHOLD}% charge limit and save state
+  off      Disable charge limit (${OFF_MODE} continuous charging) and save state
+  toggle   Toggle between limit ON and OFF
+  restore  Silently re-apply saved state (for autostart)
+  status   Show current hardware and saved state
+  waybar   Print JSON status for Waybar custom/battery module
+EOF
+}
+
+case "${1:-status}" in
+    on|start)
+        apply_on 0
+        ;;
+    off|stop)
+        apply_off 0
+        ;;
+    toggle)
+        cmd_toggle
+        ;;
+    restore|apply)
+        cmd_restore
+        ;;
+    waybar)
+        cmd_waybar
+        ;;
+    status)
+        cmd_status
+        ;;
+    -h|--help|help)
+        usage
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac

@@ -14,9 +14,23 @@ case "${1:-}" in
     fi
     exec sudo pacman -S --needed "${packages[@]}"
     ;;
+  --install-battery-limit)
+    # Install Dell BAT0 udev/systemd permissions so battery-limit works without sudo.
+    sudo install -m 0644 "$repo/system/etc/udev/rules.d/90-dell-battery-charge-limit.rules" \
+      /etc/udev/rules.d/90-dell-battery-charge-limit.rules
+    sudo install -m 0644 "$repo/system/etc/systemd/system/dell-battery-limit-perms.service" \
+      /etc/systemd/system/dell-battery-limit-perms.service
+    sudo udevadm control --reload-rules
+    sudo udevadm trigger --subsystem-match=power_supply --sysname-match=BAT0
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now dell-battery-limit-perms.service
+    systemctl --user daemon-reload
+    systemctl --user enable --now battery-limit-restore.service
+    exit 0
+    ;;
   -n|--dry-run) dry_run=1 ;;
   "") ;;
-  *) echo "Usage: $0 [--dry-run | --install-deps]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [--dry-run | --install-deps | --install-battery-limit]" >&2; exit 2 ;;
 esac
 
 # Preflight every destination before installing the first link.

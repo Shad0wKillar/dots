@@ -25,3 +25,11 @@
 +~/.config/ml4w/scripts/ml4w-wallpaper "$(cat "$CACHE_FILE")" &
  
  # Start ML4W Settings App
+@@ -119,3 +119,4 @@
+-info "Starting ML4W Walker"
+-ml4w-walker start &
+-info "ML4W Walker started"
++if [[ "$(cat "$HOME/.config/ml4w/settings/launcher" 2>/dev/null)" == walker ]]; then
++    info "Starting ML4W Walker"
++    ml4w-walker start &
++fi

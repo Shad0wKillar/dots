@@ -28,9 +28,9 @@ Install ML4W's Lua-based Hyprland configuration and the AstroNvim v6 template fi
 
 The [manifest](manifest.txt) lists the active paths relative to your home directory. Older Hyprland, Zsh and Yazi files outside the manifest are retained for review. Sync leaves them alone.
 
-Most entries link directly to this checkout. For six files that mix ML4W code with personal edits, the [patches](patches) directory holds just the differences. Sync checks the installed file, applies a matching patch to a private copy and links that copy into place. On an incompatible base it reports the path during preflight. After an ML4W update, rerun the dry run and sync to restore any replaced links.
+Most entries link directly to this checkout. For files that mix ML4W code with personal edits, the [patches](patches) directory holds just the differences. Sync checks the installed file, applies a matching patch to a private copy and links that copy into place. On an incompatible base it reports the path during preflight. After an ML4W update, rerun the dry run and sync to restore any replaced links.
 
-Edit personal files through their links as usual. For a patched file, keep permanent edits in its patch. The linked merged copy lives under `$XDG_STATE_HOME/dots` (normally `~/.local/state/dots`). Keep this directory and the checkout while using the links. Each sync that replaces a file prints the backup directory containing the originals under their home-relative paths. Selecting Waybar also archives ML4W’s empty `waybar-disabled` marker if present.
+Edit personal files through their links as usual. For a patched file, keep permanent edits in its patch. The linked merged copy lives under `$XDG_STATE_HOME/dots` (normally `~/.local/state/dots`). Keep this directory and the checkout while using the links. Each sync that replaces a file prints the backup directory containing the originals under their home-relative paths. The rolling profile uses the same personal dock and status bar settings at their new config.json paths. The launcher override selects Rofi, and Walker starts at login only when selected. The Quickshell workspace patch skips buttons that Qt is still creating on multi-monitor setups. Selecting Waybar also archives ML4W’s empty `waybar-disabled` marker if present.
 
 ### Machine-specific dependencies
 
@@ -39,6 +39,16 @@ Edit personal files through their links as usual. For a patched file, keep perma
 - The Zsh prompt uses Oh My Posh and the ML4W Zsh override in `~/.config/zshrc/custom/20-customization`. The Neovim language packs are selected in `~/.config/nvim/lua/community.lua`.
 - The Arch dependency step installs Fontconfig, Noto text, CJK and emoji fonts, plus PAM, KWallet and its PAM integration. Pacman pulls in the helper dependencies. The font selection rules then take effect through the user Fontconfig link.
 - The wallpaper helper starts the supervised awww daemon on demand. Its post-start action schedules wallpaper restoration for connected displays. The temporary keep-awake service runs when explicitly started.
+
+### Dell battery charge limit (50%–80%)
+
+`~/.local/bin/battery-limit` toggles the Dell Latitude 5490 hardware charge thresholds (`Custom` 50%–80% vs continuous `Standard` 100%) and persists the last state in `~/.local/state/battery-limit/state`. Hyprland binds `SUPER + ALT + C` to toggle it and restores the saved state on startup alongside `battery-limit-restore.service`. Waybar displays the limit status in the topbar (`custom/battery`, clickable to toggle).
+
+On a fresh install, after running `./sync.sh`, install the udev rule and boot permissions service once so toggling does not require `sudo`:
+
+```sh
+./sync.sh --install-battery-limit
+```
 
 ### KWallet on a fresh login
 
